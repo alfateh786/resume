@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>india Best chess game</title>
+<style>
+body { font-family: Arial; text-align: center; }
+#board { display: grid; grid-template-columns: repeat(8,60px); grid-template-rows: repeat(8,60px); margin:20px auto; border:2px solid black; position: relative; }
+.square { width:60px; height:60px; display:flex; align-items:center; justify-content:center; font-size:36px; cursor:pointer; transition: background 0.2s; position: relative; }
+.square.light { background-color:#f0d9b5; }
+.square.dark { background-color:#b58863; }
+.square.selected { outline: 3px solid #00f; }
+.piece { position:absolute; width:60px; height:60px; display:flex; align-items:center; justify-content:center; font-size:36px; transition: all 0.3s ease; pointer-events:none; z-index:10; }
+#message { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(255,255,255,0.95); padding:30px; border:3px solid #333; font-size:24px; display:none; z-index:100; }
+</style>
+</head>
+<body>
+<h1>Animated Chess: Human vs AI</h1>
+<div id="board"></div>
+<p id="turn">Turn: White</p>
+<div id="message"></div>
+
+<script>
+const boardEl=document.getElementById('board');
+const turnEl=document.getElementById('turn');
+const messageEl=document.getElementById('message');
+
+let board=[],selected=null,turn='white';
+const PIECES={'K':{'white':'♔','black':'♚'},'Q':{'white':'♕','black':'♛'},'R':{'white':'♖','black':'♜'},'B':{'white':'♗','black':'♝'},'N':{'white':'♘','black':'♞'},'P':{'white':'♙','black':'♟'}};
+let pieceDivs={};
+
+// Initialize board
+function initBoard(){
+    board=Array(8).fill(null).map(()=>Array(8).fill(null));
+    for(let i=0;i<8;i++){ board[1][i]={type:'P',color:'black'}; board[6][i]={type:'P',color:'white'};}
+    const placement=['R','N','B','Q','K','B','N','R'];
+    for(let i=0;i<8;i++){ board[0][i]={type:placement[i],color:'black'}; board[7][i]={type:placement[i],color:'white'};}
+    renderBoard();
+}
+
+// Render board
+function renderBoard(){
+    boardEl.innerHTML=''; pieceDivs={};
+    for(let r=0;r<8;r++){
+        for(let c=0;c<8;c++){
+            const sq=document.createElement('div');
+            sq.classList.add('square'); sq.classList.add((r+c)%2===0?'light':'dark');
+            sq.dataset.row=r; sq.dataset.col=c;
+            if(selected && selected.row===r && selected.col===c) sq.classList.add('selected');
+            sq.addEventListener('click',()=>onClickSquare(r,c));
+            boardEl.appendChild(sq);
+
+            const piece=board[r][c];
+            if(piece){
+                const pdiv=document.createElement('div');
+                pdiv.classList.add('piece'); pdiv.textContent=PIECES[piece.type][piece.color];
+                pdiv.style.top=`${r*60}px`; pdiv.style.left=`${c*60}px`;
+                boardEl.appendChild(pdiv);
+                pieceDivs[`${r},${c}`]=pdiv;
+            }
+        }
+    }
+}
+
+// Animate move
+function animateMove(from,to){
+    const key=`${from.row},${from.col}`;
+    const pdiv=pieceDivs[key];
+    if(!pdiv) return;
+    pdiv.style.top=`${to.row*60}px`; pdiv.style.left=`${to.col*60}px`;
+    delete pieceDivs[key];
+    pieceDivs[`${to.row},${to.col}`]=pdiv;
+}
+
+// Click logic
+function onClickSquare(r,c){
+    if(turn!=='white') return;
+    const piece=board[r][c];
+    if(selected){
+        if(movePiece(selected,{row:r,col:c})){
+            animateMove(selected,{row:r,col:c});
+            selected=null;
+            checkWin();
+            if(turn==='white'){ turn='black'; turnEl.textContent='Turn: Black'; setTimeout(aiMove,400); }
+        } else { selected=null; renderBoard(); }
+    } else if(piece && piece.color==='white'){
+        selected={row:r, col:c}; renderBoard();
+    }
+}
+
+// Move piece
+function movePiece(from,to){
+    const piece=board[from.row][from.col]; if(!piece) return false;
+    const target=board[to.row][to.col];
+    if(target && target.color===piece.color) return false;
+    const dx=to.row-from.row, dy=to.col-from.col;
+    switch(piece.type){
+        case 'P':
+            const dir=piece.color==='white'?-1:1;
+            if(dx===dir && dy===0 && !target){ board[to.row][to.col]=piece; board[from.row][from.col]=null; if(to.row===0||to.row===7) piece.type='Q'; return true; }
+            if(dx===dir && Math.abs(dy)===1 && target){ board[to.row][to.col]=piece; board[from.row][from.col]=null; return true; }
+            return false;
+        case 'R': if((dx===0||dy===0)&&clearPath(from,to)){board[to.row][to.col]=piece; board[from.row][from.col]=null; return true;} return false;
+        case 'B': if(Math.abs(dx)===Math.abs(dy)&&clearPath(from,to)){board[to.row][to.col]=piece; board[from.row][from.col]=null; return true;} return false;
+        case 'Q': if((dx===0||dy===0||Math.abs(dx)===Math.abs(dy))&&clearPath(from,to)){board[to.row][to.col]=piece; board[from.row][from.col]=null; return true;} return false;
+        case 'K': if(Math.max(Math.abs(dx),Math.abs(dy))===1){board[to.row][to.col]=piece; board[from.row][from.col]=null; return true;} return false;
+        case 'N': if((Math.abs(dx)===2 && Math.abs(dy)===1)||(Math.abs(dx)===1 && Math.abs(dy)===2)){board[to.row][to.col]=piece; board[from.row][from.col]=null; return true;} return false;
+    }
+    return false;
+}
+
+// Clear path
+function clearPath(from,to){
+    let dx=to.row-from.row, dy=to.col-from.col;
+    const steps=Math.max(Math.abs(dx),Math.abs(dy));
+    const stepX=dx===0?0:dx/Math.abs(dx), stepY=dy===0?0:dy/Math.abs(dy);
+    for(let i=1;i<steps;i++){ if(board[from.row+i*stepX][from.col+i*stepY]) return false;}
+    return true;
+}
+
+// AI move
+function aiMove(){
+    const moves=[];
+    for(let r=0;r<8;r++){
+        for(let c=0;c<8;c++){
+            const piece=board[r][c];
+            if(piece && piece.color==='black'){
+                for(let i=0;i<8;i++){
+                    for(let j=0;j<8;j++){
+                        const copyBoard=JSON.parse(JSON.stringify(board));
+                        if(movePiece({row:r,col:c},{row:i,col:j})){
+                            moves.push({from:{row:r,col:c},to:{row:i,col:j}});
+                        }
+                        board=copyBoard;
+                    }
+                }
+            }
+        }
+    }
+    if(moves.length>0){
+        const choice=moves[Math.floor(Math.random()*moves.length)];
+        movePiece(choice.from,choice.to);
+        animateMove(choice.from,choice.to);
+        turn='white'; turnEl.textContent='Turn: White';
+        renderBoard();
+        checkWin();
+    }
+}
+
+// Check win: if king is missing
+function checkWin(){
+    let whiteKing=false, blackKing=false;
+    for(let r=0;r<8;r++){
+        for(let c=0;c<8;c++){
+            const p=board[r][c];
+            if(p){
+                if(p.type==='K' && p.color==='white') whiteKing=true;
+                if(p.type==='K' && p.color==='black') blackKing=true;
+            }
+        }
+    }
+    if(!whiteKing){ showMessage("You loss 😢!"); turn='none'; }
+    if(!blackKing){ showMessage("You Win  🥳!"); turn='none'; }
+}
+
+// Show message
+function showMessage(msg){
+    messageEl.textContent=msg; messageEl.style.display='block';
+    messageEl.style.transform='translate(-50%,-50%) scale(0)';
+    setTimeout(()=>{ messageEl.style.transition='all 0.4s ease'; messageEl.style.transform='translate(-50%,-50%) scale(1)'; },10);
+}
+
+initBoard();
+</script>
+</body>
+</html>
